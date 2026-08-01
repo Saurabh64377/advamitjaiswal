@@ -1,10 +1,11 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
-import { Content, Page, Settings } from './models/index.js';
+import { Content, Office, Page, Settings } from './models/index.js';
 
 const advocateName = 'Advocate Amit Jaiswal';
 const mobileNumber = '+91 9651261581';
 const whatsappNumber = '919651261581';
+const publicEmail = 'advocateamitgkp@gmail.com';
 const whatsappMessage = `Hello Advocate Amit Jaiswal,
 
 I visited your website and would like to discuss my legal matter. Please let me know a convenient time for a consultation.
@@ -56,6 +57,7 @@ async function migrateBranding() {
         phone: mobileNumber,
         mobileNumber,
         callNumber: mobileNumber,
+        email: publicEmail,
         whatsapp: whatsappNumber,
         whatsappNumber,
         whatsappMessage,
@@ -73,6 +75,8 @@ async function migrateBranding() {
     },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
+
+  await Office.updateMany({}, { $set: { email: publicEmail } });
 
   const home = await Page.findOne({ slug: 'home' });
   if (home) {

@@ -7,6 +7,8 @@ import { SectionRenderer } from '../components/Sections';
 import { publicApi } from '../lib/api';
 import PageLoader from '../components/Loader/PageLoader.jsx';
 
+const PUBLIC_CONTACT_EMAIL = 'advocateamitgkp@gmail.com';
+
 const Seo = ({ page, settings }) => {
   useEffect(() => {
     if (!page) return;
@@ -34,7 +36,7 @@ const Seo = ({ page, settings }) => {
       '@context': 'https://schema.org', '@type': 'LegalService', name: advocateName,
       description: page.seo?.metaDescription || page.description || settings?.tagline,
       telephone: settings?.callNumber || settings?.mobileNumber || settings?.phone,
-      email: settings?.email, image: page.seo?.ogImage || settings?.logo,
+      email: PUBLIC_CONTACT_EMAIL, image: page.seo?.ogImage || settings?.logo,
       address: settings?.address ? { '@type': 'PostalAddress', streetAddress: settings.address } : undefined,
       url: window.location.href
     });
@@ -88,5 +90,5 @@ export default function Site() {
   if (isError || !bootstrap?.settings) return <NotFound />;
 
   const loaderConfig = loaderSettings || bootstrap.settings;
-  return <div style={{ '--brand-primary': bootstrap.settings.primaryColor }}><Header settings={bootstrap.settings} /><main><Routes><Route path="/blogs/:slug" element={<BlogDetail settings={bootstrap.settings} onLoadingChange={onRouteLoadingChange} />} /><Route path="*" element={<DynamicPage bootstrap={bootstrap} onLoadingChange={onRouteLoadingChange} />} /></Routes></main><Footer settings={bootstrap.settings} /><FloatingActions settings={bootstrap.settings} /><PageLoader settings={loaderConfig} visible={loaderConfig.loaderEnabled !== false && routeLoading} /></div>;
+  return <div style={{ '--brand-primary': bootstrap.settings.primaryColor }}><Header settings={bootstrap.settings} /><main><Routes><Route path="/blogs/:slug" element={<BlogDetail settings={bootstrap.settings} onLoadingChange={onRouteLoadingChange} />} /><Route path="*" element={<DynamicPage bootstrap={bootstrap} onLoadingChange={onRouteLoadingChange} />} /></Routes></main><Footer settings={bootstrap.settings} headOffice={bootstrap.headOffice} /><FloatingActions settings={bootstrap.settings} /><PageLoader settings={loaderConfig} visible={loaderConfig.loaderEnabled !== false && routeLoading} /></div>;
 }

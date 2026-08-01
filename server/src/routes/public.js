@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import nodemailer from 'nodemailer';
-import { Page, Content, Consultation, Settings } from '../models/index.js';
+import { Page, Content, Consultation, Office, Settings } from '../models/index.js';
 import { buildConsultationEmail } from '../utils/consultationEmail.js';
 import { withSeo } from '../utils/seo.js';
 const router = Router();
+const PUBLIC_CONTACT_EMAIL = 'advocateamitgkp@gmail.com';
 
 const sendConsultationNotification = async consultation => {
   const settings = await Settings.findOne({ key: 'global' }).lean();
@@ -58,6 +59,12 @@ const moveHomeVideoAboveAbout = page => {
   return page;
 };
 
+const settingsOffice = settings => ({
+  _id: 'settings-office', officeName: settings?.officeName || settings?.advocateName || settings?.websiteName || 'Office', officeType: 'Head Office',
+  advocateName: settings?.advocateName || '', address: settings?.address || '', phone: settings?.callNumber || settings?.mobileNumber || settings?.phone || '',
+  email: PUBLIC_CONTACT_EMAIL, googleMapEmbed: settings?.mapEmbedUrl || '', officeTimings: settings?.workingHours || '',
+  isHeadOffice: true, status: 'Active', displayOrder: 0
+});
 router.get('/loader-settings', async (_req, res) => {
   const settings = await Settings.findOne({ key: 'global' })
     .select('loaderEnabled loaderLogo loaderText loaderBackgroundColor logo advocateName websiteName primaryColor')
@@ -73,10 +80,24 @@ router.get('/loader-settings', async (_req, res) => {
     primaryColor: settings?.primaryColor || '#b88a44'
   });
 });
+router.get('/offices', async (req, res) => {
+  const settings = await Settings.findOne({ key: 'global' }).lean();
+  const filter = { status: 'Active' };
+  if (req.query.city?.trim()) filter.city = { $regex: String(req.query.city).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+  if (req.query.state?.trim()) filter.state = req.query.state.trim();
+  const offices = await Office.find(filter).sort({ isHeadOffice: -1, displayOrder: 1, createdAt: 1 }).lean();
+  res.json(offices.length ? offices : [settingsOffice(settings)]);
+});
+router.get('/offices/head', async (_req, res) => {
+  const [settings, office] = await Promise.all([Settings.findOne({ key: 'global' }).lean(), Office.findOne({ status: 'Active', isHeadOffice: true }).lean()]);
+  res.json(office || settingsOffice(settings));
+});
+router.get('/offices/branches', async (_req, res) => res.json(await Office.find({ status: 'Active', officeType: 'Branch' }).sort({ displayOrder: 1, createdAt: 1 }).lean()));
 router.get('/bootstrap', async (_req, res) => {
-  const [settings, pages, content] = await Promise.all([
+  const [settings, pages, content, offices] = await Promise.all([
     Settings.findOne({ key: 'global' }).lean(), Page.find({ status: 'published' }).select('title slug description updatedAt').lean(),
-    Content.find({ status: 'published' }).sort({ order: 1, publishedAt: -1 }).lean()
+    Content.find({ status: 'published' }).sort({ order: 1, publishedAt: -1 }).lean(),
+    Office.find({ status: 'Active' }).sort({ isHeadOffice: -1, displayOrder: 1, createdAt: 1 }).lean()
   ]);
   const collectionNames = { 'practice-area': 'practiceAreas', 'legal-service': 'legalServices', 'team-member': 'teamMembers', 'case-study': 'caseStudies', testimonial: 'testimonials', faq: 'faqs', blog: 'blogs', gallery: 'gallery', news: 'news', award: 'awards' };
   const collections = content.reduce((all, item) => {
@@ -84,7 +105,8 @@ router.get('/bootstrap', async (_req, res) => {
     (all[key] ||= []).push(item);
     return all;
   }, {});
-  res.json({ settings, pages, ...collections, practiceAreas: collections.practiceAreas || [], testimonials: collections.testimonials || [], faqs: collections.faqs || [], blogs: collections.blogs || [] });
+  const publicOffices = offices.length ? offices : [settingsOffice(settings)];
+  res.json({ settings, pages, offices: publicOffices, headOffice: publicOffices.find(office => office.isHeadOffice) || publicOffices[0], branchOffices: publicOffices.filter(office => !office.isHeadOffice), ...collections, practiceAreas: collections.practiceAreas || [], testimonials: collections.testimonials || [], faqs: collections.faqs || [], blogs: collections.blogs || [] });
 });
 router.get('/pages/:slug', async (req, res) => {
   const [page, settings] = await Promise.all([Page.findOne({ slug: req.params.slug, status: 'published' }), Settings.findOne({ key: 'global' }).lean()]);
@@ -107,7 +129,12 @@ router.get('/content/:type/:slug', async (req, res) => {
   res.json({ item: withSeo(item, settings), related });
 });
 router.post('/consultations', async (req, res) => {
-  const consultation = await Consultation.create(req.body);
+  const reservedFields = new Set(['_id', '__v', 'status', 'createdAt', 'updatedAt']);
+  const fields = Object.fromEntries(Object.entries(req.body || {}).filter(([key, value]) => !reservedFields.has(key) && !key.startsWith('$') && !key.includes('.') && value !== undefined));
+  if (!fields.name && fields.fullName) fields.name = fields.fullName;
+  if (!fields.phone && (fields.phoneNumber || fields.mobile)) fields.phone = fields.phoneNumber || fields.mobile;
+  if (!fields.email && fields.emailAddress) fields.email = fields.emailAddress;
+  const consultation = await Consultation.create({ ...fields, status: 'new' });
   if (process.env.SMTP_HOST && process.env.NOTIFICATION_EMAIL) {
     sendConsultationNotification(consultation)
       .catch(error => console.error('Consultation notification email failed:', error));

@@ -46,8 +46,26 @@ contentSchema.index({ title: 'text', excerpt: 'text', content: 'text' });
 const consultationSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true }, phone: { type: String, required: true }, email: { type: String, required: true, lowercase: true },
   practiceArea: String, subject: String, preferredDate: Date, message: { type: String, required: true },
-  status: { type: String, enum: ['new', 'contacted', 'scheduled', 'completed', 'cancelled'], default: 'new' }, notes: String
+  status: { type: String, enum: ['new', 'viewed', 'in-progress', 'replied', 'closed', 'contacted', 'scheduled', 'completed', 'cancelled'], default: 'new' }, notes: String
+}, { timestamps: true, strict: false });
+consultationSchema.index({ createdAt: -1 });
+consultationSchema.index({ status: 1, createdAt: -1 });
+consultationSchema.index({ practiceArea: 1, createdAt: -1 });
+consultationSchema.index({ name: 'text', email: 'text', phone: 'text', practiceArea: 'text', subject: 'text', message: 'text', city: 'text', address: 'text', source: 'text' });
+
+const officeSchema = new mongoose.Schema({
+  officeName: { type: String, required: true, trim: true },
+  officeType: { type: String, enum: ['Head Office', 'Branch'], default: 'Branch', index: true },
+  advocateName: { type: String, trim: true },
+  address: String, landmark: String, city: String, state: String, country: String, postalCode: String,
+  phone: String, alternatePhone: String, email: { type: String, lowercase: true, trim: true },
+  googleMapEmbed: String, latitude: Number, longitude: Number, officeTimings: String,
+  description: String, officeImage: String, displayOrder: { type: Number, default: 0, index: true },
+  isHeadOffice: { type: Boolean, default: false, index: true },
+  status: { type: String, enum: ['Active', 'Inactive'], default: 'Active', index: true }
 }, { timestamps: true });
+officeSchema.index({ status: 1, isHeadOffice: -1, displayOrder: 1 });
+officeSchema.index({ officeName: 'text', city: 'text', state: 'text', address: 'text', phone: 'text', email: 'text' });
 
 const mediaSchema = new mongoose.Schema({
   name: String, url: { type: String, required: true }, publicId: String, resourceType: String,
@@ -79,6 +97,7 @@ export const Admin = mongoose.model('Admin', adminSchema);
 export const Page = mongoose.model('Page', pageSchema);
 export const Content = mongoose.model('Content', contentSchema);
 export const Consultation = mongoose.model('Consultation', consultationSchema);
+export const Office = mongoose.model('Office', officeSchema);
 export const Media = mongoose.model('Media', mediaSchema);
 export const Settings = mongoose.model('Settings', settingsSchema);
 export const Activity = mongoose.model('Activity', activitySchema);
