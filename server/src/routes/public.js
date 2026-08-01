@@ -1,8 +1,27 @@
 import { Router } from 'express';
 import nodemailer from 'nodemailer';
 import { Page, Content, Consultation, Settings } from '../models/index.js';
+import { buildConsultationEmail } from '../utils/consultationEmail.js';
 import { withSeo } from '../utils/seo.js';
 const router = Router();
+
+const sendConsultationNotification = async consultation => {
+  const settings = await Settings.findOne({ key: 'global' }).lean();
+  const port = Number(process.env.SMTP_PORT) || 587;
+  const transport = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port,
+    secure: process.env.SMTP_SECURE === 'true' || port === 465,
+    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+  });
+  const email = buildConsultationEmail({ consultation, settings });
+  await transport.sendMail({
+    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+    to: process.env.NOTIFICATION_EMAIL,
+    replyTo: consultation.email,
+    ...email
+  });
+};
 
 const removeDuplicateHomeCta = page => {
   if (!page || page.slug !== 'home' || !Array.isArray(page.sections)) return page;
@@ -90,8 +109,8 @@ router.get('/content/:type/:slug', async (req, res) => {
 router.post('/consultations', async (req, res) => {
   const consultation = await Consultation.create(req.body);
   if (process.env.SMTP_HOST && process.env.NOTIFICATION_EMAIL) {
-    const transport = nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT) || 587, secure: false, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } });
-    transport.sendMail({ from: process.env.SMTP_USER, to: process.env.NOTIFICATION_EMAIL, subject: `New consultation: ${consultation.subject || consultation.practiceArea}`, text: `${consultation.name}\n${consultation.phone}\n${consultation.email}\n${consultation.message}` }).catch(console.error);
+    sendConsultationNotification(consultation)
+      .catch(error => console.error('Consultation notification email failed:', error));
   }
   res.status(201).json({ message: 'Your consultation request has been received.', id: consultation._id });
 });
